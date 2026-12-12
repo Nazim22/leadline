@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const Module = require('node:module');
 const vm = require('node:vm');
 const Ajv2020 = require('ajv/dist/2020');
@@ -79,11 +79,18 @@ function decodeRead(bytes, options) {
   return encoding ? bytes.toString(encoding) : Buffer.from(bytes);
 }
 
+function hasFrozenCommit(repoPath = ROOT) {
+  const result = spawnSync('git', ['-C', repoPath, 'cat-file', '-e', `${FROZEN.commit}^{commit}`], { stdio: 'ignore' });
+  if (result.error) throw result.error;
+  return result.status === 0;
+}
+
 function verifyFrozenReplayRuntime(repoPath = ROOT) {
   const repo = fs.realpathSync(repoPath);
   if (repo !== fs.realpathSync(ROOT)) {
     throw new Error('--repo must identify the repository executing this replay harness');
   }
+  if (!hasFrozenCommit(repo)) throw new Error(`required historical commit ${FROZEN.commit} is missing from this checkout`);
   const commit = git(repo, ['rev-parse', FROZEN.commit]);
   const tree = git(repo, ['rev-parse', `${FROZEN.commit}^{tree}`]);
   if (commit !== FROZEN.commit || tree !== FROZEN.tree) throw new Error('frozen commit or tree mismatch');
@@ -246,13 +253,7 @@ function canonicalSha(value, repoPath = ROOT) {
 }
 
 function validateFrozenCheckout(repoPath) {
-  const scriptRepo = fs.realpathSync(ROOT);
-  if (fs.realpathSync(repoPath) !== scriptRepo) {
-    throw new Error('--repo must identify the repository executing this replay harness');
-  }
-  const commit = git(repoPath, ['rev-parse', FROZEN.commit]);
-  const tree = git(repoPath, ['rev-parse', `${FROZEN.commit}^{tree}`]);
-  if (commit !== FROZEN.commit || tree !== FROZEN.tree) throw new Error('frozen commit or tree mismatch');
+  verifyFrozenReplayRuntime(repoPath);
   const blobs = {
     capability_map: git(repoPath, ['rev-parse', `${FROZEN.commit}:src/capability.js`]),
     contact_normalizer: git(repoPath, ['rev-parse', `${FROZEN.commit}:src/capability.js`]),
@@ -643,6 +644,7 @@ module.exports = {
   createFrozenDetector,
   createFrozenReplayRuntime,
   createLocalFetch,
+  hasFrozenCommit,
   help,
   main,
   replayRows,

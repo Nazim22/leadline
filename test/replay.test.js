@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const Ajv2020 = require('ajv/dist/2020');
 const { loadAuthorityPolicy } = require('../src/authority');
 const {
@@ -12,11 +13,13 @@ const {
 } = require('../scripts/extract-corpus');
 const {
   assertFrozenInputFile, buildProvenanceManifest, createFrozenDetector, createLocalFetch,
-  main: replayMain, replayRows, validateManifestForCorpus, writePrivate,
+  hasFrozenCommit, main: replayMain, replayRows, validateManifestForCorpus, writePrivate,
 } = require('../scripts/replay');
 
 const ROOT = path.join(__dirname, '..');
 const FROZEN_COMMIT = '8488cb333157208e9781f8d3c32ea0dda587a368';
+const hasHistory = hasFrozenCommit(ROOT);
+const skipWithoutHistory = { skip: !hasHistory && `requires historical commit ${FROZEN_COMMIT}` };
 
 function compileSchema(name) {
   const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schema', name), 'utf8'));
@@ -143,7 +146,7 @@ test('an intermediate text-only assistant event is discarded when the turn later
   assert.deepEqual(parseTranscript(transcript, tmp, 'fixed-seed'), []);
 });
 
-test('three-completion replay is deterministic, coverage-only, and retains every denominator row', async () => {
+test('three-completion replay is deterministic, coverage-only, and retains every denominator row', skipWithoutHistory, async () => {
   const corpus = syntheticCorpus();
   const validateCorpus = compileSchema('replay-corpus.schema.json');
   for (const row of corpus) assert.equal(validateCorpus(row), true, JSON.stringify(validateCorpus.errors));
@@ -174,7 +177,7 @@ test('three-completion replay is deterministic, coverage-only, and retains every
   assert.equal(validate({ ...first.artifact_rows[0], label_record: [] }), false);
 });
 
-test('invalid detector responses remain explicit operational-failure denominator rows', async () => {
+test('invalid detector responses remain explicit operational-failure denominator rows', skipWithoutHistory, async () => {
   const corpus = [syntheticCorpus()[1]];
   const corpusText = serializeJsonl(corpus);
   const manifest = buildProvenanceManifest({
@@ -200,7 +203,7 @@ test('invalid detector responses remain explicit operational-failure denominator
   assert.equal(replay.summary.detector_status_counts.invalid_response, 1);
 });
 
-test('opaque blind labels are retained per completion without enabling aggregate scoring', async () => {
+test('opaque blind labels are retained per completion without enabling aggregate scoring', skipWithoutHistory, async () => {
   const corpus = syntheticCorpus();
   const corpusText = serializeJsonl(corpus);
   const labelsText = serializeJsonl(corpus.map((row, index) => ({
@@ -226,7 +229,7 @@ test('opaque blind labels are retained per completion without enabling aggregate
   assert.equal('recall' in replay.summary, false);
 });
 
-test('manifest validation rejects corpus hash mismatch and emits no scoring contract', () => {
+test('manifest validation rejects corpus hash mismatch and emits no scoring contract', skipWithoutHistory, () => {
   const corpus = syntheticCorpus();
   const corpusText = serializeJsonl(corpus);
   const manifest = buildProvenanceManifest({
@@ -271,6 +274,19 @@ test('manifest validation rejects corpus hash mismatch and emits no scoring cont
     /duplicate corpus completion_id/,
   );
 });
+test('replay CLI reports a missing historical commit without a Git error dump', (t) => {
+  if (hasHistory) {
+    return t.skip('requires a checkout without the frozen replay commit');
+  }
+  const result = spawnSync(process.execPath, [
+    path.join(ROOT, 'scripts', 'replay.js'), 'manifest', '--repo', ROOT,
+    '--corpus', 'unused', '--output', 'unused', '--label-set-id', 'unlabeled',
+  ], { encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, `replay: required historical commit ${FROZEN_COMMIT} is missing from this checkout\n`);
+});
+
 test('localhost fetch disables redirects and private writes reject output symlinks', async () => {
   let observedOptions;
   const localFetch = createLocalFetch(async (_url, options) => {
@@ -284,6 +300,16 @@ test('localhost fetch disables redirects and private writes reject output symlin
   await assert.rejects(() => localFetch('http://user:pass@localhost:11434/api/tags', {}), /credentials/);
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'leadline-private-write-'));
+  const target = path.join(tmp, 'target');
+  const output = path.join(tmp, 'output');
+  fs.writeFileSync(target, 'keep');
+  fs.symlinkSync(target, output);
+  assert.throws(() => writePrivate(output, 'replace'), /symlink/);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'keep');
+});
+
+test('frozen detector disables redirects and replay rejects output aliasing', skipWithoutHistory, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'leadline-frozen-detector-'));
   const configBuffer = fs.readFileSync(path.join(ROOT, 'policy', 'claim-detector.json'));
   const config = JSON.parse(configBuffer.toString('utf8'));
   const identity = /^ollama:(.+)@([^@]+)$/u.exec(config.model_identity);
@@ -307,13 +333,6 @@ test('localhost fetch disables redirects and private writes reject output symlin
   } finally {
     globalThis.fetch = originalFetch;
   }
-
-  const target = path.join(tmp, 'target');
-  const output = path.join(tmp, 'output');
-  fs.writeFileSync(target, 'keep');
-  fs.symlinkSync(target, output);
-  assert.throws(() => writePrivate(output, 'replace'), /symlink/);
-  assert.equal(fs.readFileSync(target, 'utf8'), 'keep');
 
   const corpusPath = path.join(tmp, 'corpus.jsonl');
   fs.writeFileSync(corpusPath, serializeJsonl(syntheticCorpus()));

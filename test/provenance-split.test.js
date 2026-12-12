@@ -28,10 +28,13 @@ const {
 const {
   FROZEN,
   createFrozenReplayRuntime,
+  hasFrozenCommit,
   schemaValidator,
   serializeReplayJsonl,
   verifyFrozenReplayRuntime,
 } = require('../scripts/replay');
+
+const skipWithoutHistory = { skip: !hasFrozenCommit(ROOT) && `requires historical commit ${FROZEN.commit}` };
 
 function gitBlobSha1(bytes) {
   return crypto.createHash('sha1')
@@ -110,7 +113,7 @@ test('a verified extraction snapshot executes captured bytes after checkout muta
   assert.equal(loader.load('src/receipts.js').canonicalize({ ok: true }), '{"ok":true}');
 });
 
-test('historical replay loads the exact 8488cb3 capability blob, never changed checkout bytes', () => {
+test('historical replay loads the exact 8488cb3 capability blob, never changed checkout bytes', skipWithoutHistory, () => {
   assert.equal(FROZEN.commit, '8488cb333157208e9781f8d3c32ea0dda587a368');
   assert.doesNotThrow(() => verifyFrozenReplayRuntime(ROOT));
   const runtime = createFrozenReplayRuntime(ROOT);
@@ -122,7 +125,7 @@ test('historical replay loads the exact 8488cb3 capability blob, never changed c
   assert.notEqual(gitBlobSha1(checkoutBytes), frozenBlob);
 });
 
-test('historical replay serialization never loads checkout capability through require cache', () => {
+test('historical replay serialization never loads checkout capability through require cache', skipWithoutHistory, () => {
   const capabilityPath = require.resolve('../src/capability');
   const previous = require.cache[capabilityPath];
   delete require.cache[capabilityPath];

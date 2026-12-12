@@ -5,13 +5,14 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const Module = require('node:module');
 const vm = require('node:vm');
 const Ajv2020 = require('ajv/dist/2020');
 const {
   readRegularNoFollow, sha256Text, writePrivate,
 } = require('./extract-corpus');
+const { hasCommit } = require('./git-commit');
 
 let runtimeCache = null;
 
@@ -80,9 +81,7 @@ function decodeRead(bytes, options) {
 }
 
 function hasFrozenCommit(repoPath = ROOT) {
-  const result = spawnSync('git', ['-C', repoPath, 'cat-file', '-e', `${FROZEN.commit}^{commit}`], { stdio: 'ignore' });
-  if (result.error) throw result.error;
-  return result.status === 0;
+  return hasCommit(repoPath, FROZEN.commit);
 }
 
 function verifyFrozenReplayRuntime(repoPath = ROOT) {

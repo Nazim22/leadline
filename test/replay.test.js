@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const Ajv2020 = require('ajv/dist/2020');
 const { loadAuthorityPolicy } = require('../src/authority');
 const {
@@ -18,8 +18,7 @@ const {
 
 const ROOT = path.join(__dirname, '..');
 const FROZEN_COMMIT = '8488cb333157208e9781f8d3c32ea0dda587a368';
-const hasHistory = hasFrozenCommit(ROOT);
-const skipWithoutHistory = { skip: !hasHistory && `requires historical commit ${FROZEN_COMMIT}` };
+const skipWithoutHistory = { skip: !hasFrozenCommit(ROOT) && `requires historical commit ${FROZEN_COMMIT}` };
 
 function compileSchema(name) {
   const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schema', name), 'utf8'));
@@ -274,14 +273,26 @@ test('manifest validation rejects corpus hash mismatch and emits no scoring cont
     /duplicate corpus completion_id/,
   );
 });
+test('frozen commit probe propagates Git failures outside a repository', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'leadline-nonrepo-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  assert.throws(() => hasFrozenCommit(directory), /git cat-file failed/i);
+});
+
 test('replay CLI reports a missing historical commit without a Git error dump', (t) => {
-  if (hasHistory) {
-    return t.skip('requires a checkout without the frozen replay commit');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'leadline-no-history-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  execFileSync('git', ['init', '-q', '--template=', repo], { env });
+  fs.mkdirSync(path.join(repo, 'scripts'));
+  for (const filename of ['replay.js', 'extract-corpus.js', 'git-commit.js']) {
+    fs.copyFileSync(path.join(ROOT, 'scripts', filename), path.join(repo, 'scripts', filename));
   }
+  env.NODE_PATH = path.join(ROOT, 'node_modules');
   const result = spawnSync(process.execPath, [
-    path.join(ROOT, 'scripts', 'replay.js'), 'manifest', '--repo', ROOT,
+    path.join(repo, 'scripts', 'replay.js'), 'manifest', '--repo', repo,
     '--corpus', 'unused', '--output', 'unused', '--label-set-id', 'unlabeled',
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', cwd: repo, env });
   assert.equal(result.status, 1);
   assert.equal(result.stdout, '');
   assert.equal(result.stderr, `replay: required historical commit ${FROZEN_COMMIT} is missing from this checkout\n`);

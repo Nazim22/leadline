@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const Ajv2020 = require('ajv/dist/2020');
+const { hasCommit } = require('./git-commit');
 
 let privateWriteCounter = 0;
 let validatedRuntime = null;
@@ -21,6 +22,7 @@ const FROZEN_PATHS = Object.freeze([
 ]);
 const LABEL_RUNTIME_PATHS = Object.freeze([
   'scripts/label-corpus.js',
+  'scripts/git-commit.js',
   'scripts/adjudicate-union.js',
   'scripts/score-exam.js',
   'schema/exam-label.schema.json',
@@ -203,9 +205,7 @@ function validateLabelCheckout(repoPath = ROOT, expectedTree) {
   if (!/^[a-f0-9]{40}$/u.test(expectedTree || '') || git(repoPath, ['rev-parse', 'HEAD^{tree}']) !== expectedTree) {
     throw new Error('labeling checkout does not match --expected-tree');
   }
-  const baseCommit = spawnSync('git', ['-C', repoPath, 'cat-file', '-e', `${BASE.commit}^{commit}`], { stdio: 'ignore' });
-  if (baseCommit.error) throw baseCommit.error;
-  if (baseCommit.status !== 0) throw new Error(`required historical commit ${BASE.commit} is missing from this checkout`);
+  if (!hasCommit(repoPath, BASE.commit)) throw new Error(`required historical commit ${BASE.commit} is missing from this checkout`);
   if (git(repoPath, ['rev-parse', BASE.commit]) !== BASE.commit || git(repoPath, ['rev-parse', `${BASE.commit}^{tree}`]) !== BASE.tree) {
     throw new Error('LL-3 frozen base commit or tree mismatch');
   }

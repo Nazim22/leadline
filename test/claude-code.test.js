@@ -508,3 +508,23 @@ test('real CLI process installs and a generated Claude hook command fires', () =
   const response = JSON.parse(fired.stdout);
   assert.match(response.hookSpecificOutput.additionalContext, /family: structural/);
 });
+
+test('init never writes through symlinks planted in the project', () => {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'leadline-outside-'));
+  const victim = path.join(outside, 'victim.txt');
+  fs.writeFileSync(victim, 'IMPORTANT USER DATA\n');
+
+  const fileLink = project();
+  fs.mkdirSync(path.join(fileLink, '.leadline'));
+  fs.symlinkSync(victim, path.join(fileLink, '.leadline', 'config.yaml'));
+  fs.symlinkSync(victim, path.join(fileLink, '.leadline', '.gitignore'));
+  installClaudeCode({ projectDir: fileLink, packageRoot: root, mode: 'advisory' });
+  assert.equal(fs.readFileSync(victim, 'utf8'), 'IMPORTANT USER DATA\n');
+  assert.equal(fs.lstatSync(path.join(fileLink, '.leadline', 'config.yaml')).isSymbolicLink(), false);
+  assert.match(fs.readFileSync(path.join(fileLink, '.leadline', 'config.yaml'), 'utf8'), /mode: advisory/u);
+
+  const dirLink = project();
+  fs.symlinkSync(outside, path.join(dirLink, '.leadline'));
+  assert.throws(() => installClaudeCode({ projectDir: dirLink, packageRoot: root }), /is a symlink/u);
+  assert.deepEqual(fs.readdirSync(outside), ['victim.txt']);
+});

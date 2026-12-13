@@ -40,11 +40,32 @@ function readJson(file, fallback) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-function writeJsonAtomic(file, value) {
+// Write via a fresh temporary file and rename. rename() replaces a symlink at `file`
+// instead of writing through it, so a link planted in a cloned repo cannot redirect
+// the write to a file outside the project.
+function writeTextAtomic(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-  fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+  fs.writeFileSync(temporary, text, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
   fs.renameSync(temporary, file);
+}
+
+function writeJsonAtomic(file, value) {
+  writeTextAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+// Refuse to install into a directory that is itself a symlink: every file written
+// beneath it would land wherever the link points.
+function assertRealDirectoryOrAbsent(directory) {
+  let stats;
+  try {
+    stats = fs.lstatSync(directory);
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+  if (stats.isSymbolicLink()) throw new Error(`refusing to install: ${directory} is a symlink`);
+  if (!stats.isDirectory()) throw new Error(`refusing to install: ${directory} is not a directory`);
 }
 
 function stateFile(projectDir, sessionId) {
@@ -408,6 +429,7 @@ function installClaudeCode({ projectDir, packageRoot = path.join(__dirname, '..'
   const claudeDir = path.join(root, '.claude');
   const leadlineDir = path.join(root, '.leadline');
   const targetPackDir = path.join(leadlineDir, 'packs');
+  for (const directory of [claudeDir, leadlineDir, targetPackDir]) assertRealDirectoryOrAbsent(directory);
   fs.mkdirSync(claudeDir, { recursive: true });
   fs.mkdirSync(targetPackDir, { recursive: true });
 
@@ -432,12 +454,12 @@ function installClaudeCode({ projectDir, packageRoot = path.join(__dirname, '..'
   writeJsonAtomic(settingsPath, settings);
 
   for (const file of fs.readdirSync(path.join(packageRoot, 'policy', 'packs')).filter((name) => name.endsWith('.yaml')).sort()) {
-    fs.copyFileSync(path.join(packageRoot, 'policy', 'packs', file), path.join(targetPackDir, file));
+    writeTextAtomic(path.join(targetPackDir, file), fs.readFileSync(path.join(packageRoot, 'policy', 'packs', file), 'utf8'));
   }
-  fs.writeFileSync(path.join(leadlineDir, 'config.yaml'), [
+  writeTextAtomic(path.join(leadlineDir, 'config.yaml'), [
     'schema_version: "1.0"', `mode: ${mode}`, 'adapter: claude-code', '',
-  ].join('\n'), { encoding: 'utf8', mode: 0o600 });
-  fs.writeFileSync(path.join(leadlineDir, '.gitignore'), 'state/\ntraces/\n', { encoding: 'utf8', mode: 0o600 });
+  ].join('\n'));
+  writeTextAtomic(path.join(leadlineDir, '.gitignore'), 'state/\ntraces/\n');
   return { project: root, adapter: 'claude-code', mode, hooks: [...HOOK_EVENTS] };
 }
 

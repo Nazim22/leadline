@@ -508,3 +508,24 @@ test('real CLI process installs and a generated Claude hook command fires', () =
   const response = JSON.parse(fired.stdout);
   assert.match(response.hookSpecificOutput.additionalContext, /family: structural/);
 });
+
+test('trace rows never persist credential-shaped text from prompts or abstentions', () => {
+  const target = project();
+  installClaudeCode({ projectDir: target, packageRoot: root, mode: 'enforce' });
+  const token = `ghp_${'A1b2C3d4E5'.repeat(3)}`;
+  const key = `sk-${'Z9y8X7w6V5'.repeat(3)}`;
+  handleClaudeHook(event(target, 'UserPromptSubmit', { prompt: `Who calls performSync with ${token}?` }), { projectDir: target, packageRoot: root });
+  handleClaudeHook(event(target, 'PreToolUse', {
+    tool_name: 'Grep', tool_input: { pattern: 'performSync' }, tool_use_id: 'tool-wrong',
+  }), { projectDir: target, packageRoot: root });
+  handleClaudeHook(event(target, 'Stop', {
+    stop_hook_active: false,
+    last_assistant_message: `I cannot verify the callers because the graph rejected key ${key}.`,
+  }), { projectDir: target, packageRoot: root });
+  const text = fs.readFileSync(path.join(target, '.leadline', 'traces', 'session-live-1.jsonl'), 'utf8');
+  const rows = text.trim().split('\n').map(JSON.parse);
+  assert.ok(rows.some((row) => row.verdict === 'ABSTAIN'), 'abstention row recorded');
+  assert.ok(rows.some((row) => row.verdict === 'DENY'), 'denial row recorded');
+  assert.equal(text.includes(token), false);
+  assert.equal(text.includes(key), false);
+});

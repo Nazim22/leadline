@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const YAML = require('yaml');
 const { createPlanner } = require('./planner');
+const { redactSecrets } = require('./evidence');
 const {
   createContractEngine, loadPolicyPacks, negotiateAdapterMode, renderDecisionTrace, validateTraceRow,
 } = require('./contract-engine');
@@ -55,8 +56,28 @@ function traceFile(projectDir, sessionId) {
   return path.join(projectDir, '.leadline', 'traces', `${safeSessionId(sessionId)}.jsonl`);
 }
 
-function appendTrace(file, trace) {
-  if (!trace) return;
+const MAX_TRACE_TEXT_BYTES = 2000;
+
+// Trace rows quote user-authored text: the obligation is a clause of the prompt and an
+// abstention receipt stores the final assistant message. Mask known credential shapes
+// and bound the length before anything reaches disk, the same way tool output is
+// scrubbed before it becomes a reference.
+function scrubTraceText(value) {
+  if (typeof value !== 'string') return value;
+  const scrubbed = boundedField(redactSecrets(value), MAX_TRACE_TEXT_BYTES);
+  return scrubbed || '[redacted]';
+}
+
+function scrubTrace(trace) {
+  const receipt = { ...trace.receipt };
+  if (typeof receipt.reason === 'string') receipt.reason = scrubTraceText(receipt.reason);
+  return { ...trace, obligation: scrubTraceText(trace.obligation), receipt };
+}
+
+function appendTrace(file, rawTrace) {
+  if (!rawTrace) return;
+  validateTraceRow(rawTrace);
+  const trace = scrubTrace(rawTrace);
   validateTraceRow(trace);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, `${JSON.stringify(trace)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'a' });

@@ -74,12 +74,12 @@ test('claim detector confirms factual claims and extracts family and entity', as
       candidate_id: candidate.candidate_id,
       requires_receipt: true,
       family: candidate.pattern_family,
-      entity: 'cstoregenie-app lambda',
+      entity: 'example-app lambda',
       confidence: 0.96,
     })),
   }));
   const detector = await createClaimObligationDetector({ llmClient: client, expectedModelIdentity: IDENTITY });
-  const result = await detector.detect('The cstoregenie-app lambda is live and responding.');
+  const result = await detector.detect('The example-app lambda is live and responding.');
   assert.equal(result.status, 'ok');
   assert.equal(result.obligations.length, 1);
   const [obligation] = result.obligations;
@@ -90,7 +90,7 @@ test('claim detector confirms factual claims and extracts family and entity', as
     pattern_id: 'runtime-live',
     claim: 'is live and responding.',
     family: 'runtime',
-    entity: 'cstoregenie-app lambda',
+    entity: 'example-app lambda',
     confidence: 0.96,
     evidence: 'runtime probe',
   });

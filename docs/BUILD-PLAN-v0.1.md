@@ -6,7 +6,7 @@
 
 ## What v0.1 is (and is not)
 
-**Is:** a claim-obligation detector + evidence receipts + finalization enforcement, wired to Claude Code hooks, dogfooded on Pingu's own agent first.
+**Is:** a claim-obligation detector + evidence receipts + finalization enforcement, wired to Claude Code hooks, dogfooded on the maintainer's own agent first.
 
 **Is NOT:** a universal prompt router, a hard gate on ambiguous prompts, an embedding-shortlist dependency, or an open-ended product. The LLM router only *recommends*; it never blocks until held-out precision earns it.
 
@@ -42,13 +42,13 @@ At `Stop`/completion: match high-risk claims in the final message against the re
 
 ## Dogfood → external proof (the go/no-go)
 
-**Phase A — dogfood on Pingu (user #1).** Wire v0.1 into this Claude Code environment. Measure over real sessions:
+**Phase A — dogfood on the maintainer's agent (user #1).** Wire v0.1 into this Claude Code environment. Measure over real sessions:
 - unsupported factual claims caught · wrong-authority claims caught · empty/irrelevant tool calls rejected · **false-block rate** · override/bypass rate · latency + token overhead · **did we keep it enabled voluntarily.**
 
 **Phase B — 3 external teams.** Each configures ≥2 authority classes, runs it on *real* work (not a demo), reports prevented failures they care about, and — the real signal — **keeps it enabled after the trial.**
 
 ## Kill-gate (explicit)
-- If v0.1's finalization enforcement doesn't catch real unsupported/wrong-authority claims at a tolerable false-block rate on Pingu's own work → **stop, fold machinery into Keel/Pingu, no standalone product.**
+- If v0.1's finalization enforcement doesn't catch real unsupported/wrong-authority claims at a tolerable false-block rate on the maintainer's own work → **stop, fold the machinery into the maintainer's existing tooling, no standalone product.**
 - If ≥3 external teams don't keep it enabled after a real trial → **kill the standalone product.**
 - If the only thing it can prove is "a tool was called" (not "the claim was backed by the right, fresh authority") → **kill it.**
 

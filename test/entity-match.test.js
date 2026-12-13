@@ -10,10 +10,10 @@ test('matcher is versioned', () => {
 });
 
 test('atomic identifier matches exactly; generic tokens are ignored', () => {
-  const r = matchEntity('cstoregenie-app lambda', ['cstoregenie-app', 'is', 'live']);
+  const r = matchEntity('example-app lambda', ['example-app', 'is', 'live']);
   assert.equal(r.matched, true);
   assert.equal(r.method, 'atomic');
-  assert.deepEqual(r.matched_terms, ['cstoregenie-app']);
+  assert.deepEqual(r.matched_terms, ['example-app']);
 });
 
 test('qualified dotted symbol and path are preserved as atomic identifiers', () => {
@@ -45,10 +45,10 @@ test('two similarly named services are distinguished by their atomic id', () => 
 });
 
 test('a matching identifier in unrelated diagnostic text still matches (documented residual risk, auditable)', () => {
-  const r = matchEntity('cstoregenie-app', ['cstoregenie-app', 'appears', 'in', 'an', 'error', 'trace']);
+  const r = matchEntity('example-app', ['example-app', 'appears', 'in', 'an', 'error', 'trace']);
   assert.equal(r.matched, true);
   assert.equal(r.method, 'atomic');
-  assert.deepEqual(r.matched_terms, ['cstoregenie-app']);
+  assert.deepEqual(r.matched_terms, ['example-app']);
 });
 
 test('truncation flag is passed through so a non-match against a capped set is treated as ambiguous upstream', () => {

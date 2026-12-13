@@ -1,17 +1,17 @@
 'use strict';
 
-// Retroactive dogfood: run the claim-obligation detector over Pingu's OWN real Claude
+// Retroactive dogfood: run the claim-obligation detector over the maintainer's OWN real Claude
 // Code transcripts and measure how many high-risk claims were made WITHOUT supporting
 // evidence earlier in the same session. Conservative (session-level support = under-flags),
 // so anything it flags is a high-confidence unsupported claim. Answers the go/no-go
 // question: "does Leadline catch real unsupported agent claims?" — no live-env risk.
 //   node scripts/dogfood-transcripts.js [N-sessions]
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
-const { execSync } = require('node:child_process');
 const { detectClaims } = require('../src/claims');
 
-const PROJECTS = '/root/.claude/projects';
+const PROJECTS = process.env.LEADLINE_TRANSCRIPTS_DIR || path.join(os.homedir(), '.claude', 'projects');
 const N = Number(process.argv[2] || 60);
 
 // tool (name + bash arg text) -> evidence family it provides
@@ -39,8 +39,27 @@ function toolUses(content) {
   return content.filter((b) => b && b.type === 'tool_use').map((b) => ({ name: b.name, input: b.input }));
 }
 
-let files = execSync(`find ${PROJECTS} -maxdepth 2 -name '*.jsonl' -not -path '*/subagents/*' -printf '%T@ %p\\n' 2>/dev/null | sort -rn | head -${N} | awk '{print $2}'`)
-  .toString().trim().split('\n').filter(Boolean);
+// Newest transcript files (depth <= 2, subagent transcripts excluded), without a shell:
+// the directory comes from the environment or the home folder, so it is never
+// interpolated into a command line.
+function recentTranscripts(directory, limit) {
+  const found = [];
+  const walk = (dir, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory() && depth < 2 && entry.name !== 'subagents') walk(full, depth + 1);
+      else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+        try { found.push({ file: full, mtime: fs.statSync(full).mtimeMs }); } catch { /* vanished */ }
+      }
+    }
+  };
+  walk(directory, 1);
+  return found.sort((a, b) => b.mtime - a.mtime).slice(0, limit).map((entry) => entry.file);
+}
+
+let files = recentTranscripts(PROJECTS, N);
 
 let sessions = 0, totalClaims = 0, supported = 0, unsupported = 0;
 const byFamily = {}; const examples = [];
@@ -77,7 +96,7 @@ for (const f of files) {
   }
 }
 
-console.log(`\nDOGFOOD — Pingu's own transcripts (${sessions} recent sessions)`);
+console.log(`\nDOGFOOD — your own transcripts (${sessions} recent sessions)`);
 console.log(`high-risk claims detected: ${totalClaims}`);
 console.log(`  supported (evidence earlier in session): ${supported} (${totalClaims ? (100 * supported / totalClaims).toFixed(1) : 0}%)`);
 console.log(`  UNSUPPORTED (no matching evidence): ${unsupported} (${totalClaims ? (100 * unsupported / totalClaims).toFixed(1) : 0}%)`);

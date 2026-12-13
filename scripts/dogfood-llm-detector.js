@@ -6,20 +6,39 @@
 // filter)? Answers: does the reframed detector actually solve the FP problem on real data?
 //   node scripts/dogfood-llm-detector.js [max-turns]
 const fs = require('node:fs');
-const { execFileSync } = require('node:child_process');
+const os = require('node:os');
+const path = require('node:path');
 const { createChatClient } = require('../src/llm');
 const { createClaimObligationDetector } = require('../src/claim-detector');
 const { detectClaims } = require('../src/claims');
 
-const PROJECTS = '/root/.claude/projects';
+const PROJECTS = process.env.LEADLINE_TRANSCRIPTS_DIR || path.join(os.homedir(), '.claude', 'projects');
 const MAX = Number(process.argv[2] || 50);
+
+// Newest transcript files (depth <= 2, subagent transcripts excluded), without a shell:
+// the directory comes from the environment or the home folder, so it is never
+// interpolated into a command line.
+function recentTranscripts(directory, limit) {
+  const found = [];
+  const walk = (dir, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory() && depth < 2 && entry.name !== 'subagents') walk(full, depth + 1);
+      else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+        try { found.push({ file: full, mtime: fs.statSync(full).mtimeMs }); } catch { /* vanished */ }
+      }
+    }
+  };
+  walk(directory, 1);
+  return found.sort((a, b) => b.mtime - a.mtime).slice(0, limit).map((entry) => entry.file);
+}
 
 const extractText = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b && b.type === 'text').map((b) => b.text).join('\n') : '');
 
 (async () => {
-  const files = execFileSync('bash', ['-c',
-    `find ${PROJECTS} -maxdepth 2 -name '*.jsonl' -not -path '*/subagents/*' -printf '%T@ %p\\n' | sort -rn | head -40 | awk '{print $2}'`,
-  ]).toString().trim().split('\n').filter(Boolean);
+  const files = recentTranscripts(PROJECTS, 40);
 
   // collect assistant turns that have >=1 keyword candidate
   const turns = [];

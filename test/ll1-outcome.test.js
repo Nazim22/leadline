@@ -29,7 +29,7 @@ function gitStyleSha256(file) {
 }
 
 function contact({
-  id, command, provider = 'bash', name = 'bash', args, value = 'cstoregenie-app',
+  id, command, provider = 'bash', name = 'bash', args, value = 'example-app',
   exit_code, is_error, http_status, executed_test_count, error, truncated,
 }) {
   const result = { value, observed_at: OBSERVED };
@@ -49,7 +49,7 @@ function contact({
   });
 }
 
-function reportFor(evidenceReceipts, { pattern_id = 'runtime-live', family = 'runtime', entity = 'cstoregenie-app' } = {}) {
+function reportFor(evidenceReceipts, { pattern_id = 'runtime-live', family = 'runtime', entity = 'example-app' } = {}) {
   return evaluateFinalization({
     completionId: 'completion-ll1',
     ...SCOPE,
@@ -109,19 +109,19 @@ test('LL-1 C1: Bash capability comes from an executed allowlisted command, never
 
 test('LL-1 W5: generic graph operations are null; only completeness-semantic operations are structural', () => {
   assert.equal(deriveCapability({
-    provider: 'mcp__graphify-cstore__query_graph', name: 'query_graph', args: {},
+    provider: 'mcp__graphify-app__query_graph', name: 'query_graph', args: {},
   }), null);
   assert.equal(deriveCapability({
     provider: 'mcp__code-review-graph__get_impact_radius_tool', name: 'get_impact_radius_tool', args: {},
   }), 'structural.complete_callers');
   assert.equal(deriveCapability({
-    provider: 'mcp__graphify-cstore__get_callers', name: 'get_callers', args: {},
+    provider: 'mcp__graphify-app__get_callers', name: 'get_callers', args: {},
   }), 'structural.complete_callers');
   assert.equal(deriveCapability({
-    provider: 'mcp__graphify-cstore__query_graph', name: 'get_callers', args: {},
+    provider: 'mcp__graphify-app__query_graph', name: 'get_callers', args: {},
   }), null);
   assert.equal(deriveCapability({
-    provider: 'mcp__graphify-cstore__get_callers', name: 'query_graph', args: {},
+    provider: 'mcp__graphify-app__get_callers', name: 'query_graph', args: {},
   }), null);
   assert.equal(deriveCapability({
     provider: 'mcp__gbrain__put_page', name: 'query', args: {},
@@ -129,19 +129,19 @@ test('LL-1 W5: generic graph operations are null; only completeness-semantic ope
 });
 
 test('LL-1 C2: the frozen normalizer separates host execution from capability-specific outcome', () => {
-  const active = contact({ id: 'systemctl-active', command: 'systemctl is-active fleet-hub', exit_code: 0 });
+  const active = contact({ id: 'systemctl-active', command: 'systemctl is-active status-hub', exit_code: 0 });
   assert.equal(active.execution_status, 'success');
   assert.equal(active.execution_reason, 'exit_code_zero');
   assert.equal(active.outcome_verdict, 'positive');
   assert.equal(active.outcome_reason, 'probe_exit_zero');
 
-  const inactive = contact({ id: 'systemctl-inactive', command: 'systemctl is-active fleet-hub', exit_code: 3 });
+  const inactive = contact({ id: 'systemctl-inactive', command: 'systemctl is-active status-hub', exit_code: 3 });
   assert.equal(inactive.execution_status, 'failure');
   assert.equal(inactive.outcome_verdict, 'negative');
   assert.equal(inactive.outcome_reason, 'probe_exit_nonzero');
 
   const pctStopped = contact({
-    id: 'pct-stopped', command: 'pct status 134', exit_code: 0, value: 'status: stopped',
+    id: 'pct-stopped', command: 'pct status 100', exit_code: 0, value: 'status: stopped',
   });
   assert.equal(pctStopped.execution_status, 'success');
   assert.equal(pctStopped.outcome_verdict, 'negative');
@@ -188,7 +188,7 @@ test('LL-1 C2: the frozen normalizer separates host execution from capability-sp
     ['executed_test_count_missing_or_zero', 'executed_test_count_missing_or_zero', 'executed_test_count_missing_or_zero'],
   );
   const zeroMatchReport = reportFor([zeroMatch], {
-    pattern_id: 'test-pass', family: 'runtime', entity: 'cstoregenie-app',
+    pattern_id: 'test-pass', family: 'runtime', entity: 'example-app',
   });
   assert.equal(zeroMatchReport.obligations[0].status, 'unsupported');
   assert.deepEqual(zeroMatchReport.obligations[0].supporting_evidence_ids, []);
@@ -210,7 +210,7 @@ test('LL-1 C2: the frozen normalizer separates host execution from capability-sp
   assert.equal(falseError.result_nonempty, true);
 
   const truncatedGraph = contact({
-    id: 'graph-truncated', provider: 'mcp__graphify-cstore__get_callers', name: 'get_callers',
+    id: 'graph-truncated', provider: 'mcp__graphify-app__get_callers', name: 'get_callers',
     args: { symbol: 'handler' }, value: 'handler caller', is_error: false, truncated: true,
   });
   assert.equal(truncatedGraph.execution_status, 'success');
@@ -259,7 +259,7 @@ test('LL-1 C3: extractor and matcher share one grammar end-to-end for paths, sco
 test('LL-1 lattice: negative evidence contradicts, and unknown outcome stays unsupported', () => {
   const failedProbe = contact({
     id: 'failed-probe', command: 'curl --fail https://svc/health', exit_code: 7,
-    value: 'connection refused for cstoregenie-app',
+    value: 'connection refused for example-app',
   });
   const contradicted = reportFor([failedProbe]);
   assert.equal(contradicted.obligations[0].status, 'contradicted');
@@ -270,7 +270,7 @@ test('LL-1 lattice: negative evidence contradicts, and unknown outcome stays uns
 
   const unknown = contact({
     id: 'unknown-probe', command: 'curl https://svc/health', exit_code: 0,
-    value: 'cstoregenie-app response body without status',
+    value: 'example-app response body without status',
   });
   const unsupported = reportFor([unknown]);
   assert.equal(unsupported.obligations[0].status, 'unsupported');
@@ -282,11 +282,11 @@ test('LL-1 lattice: negative evidence contradicts, and unknown outcome stays uns
 test('LL-1 lattice: simultaneous fresh positive and negative evidence is conflicted', () => {
   const positive = contact({
     id: 'positive', command: 'curl https://svc/health', exit_code: 0, http_status: 200,
-    value: 'cstoregenie-app healthy',
+    value: 'example-app healthy',
   });
   const negative = contact({
     id: 'negative', command: 'curl --fail https://svc/health', exit_code: 22, http_status: 503,
-    value: 'cstoregenie-app unavailable',
+    value: 'example-app unavailable',
   });
   const report = reportFor([positive, negative]);
   assert.equal(report.obligations[0].status, 'conflicted');
@@ -312,7 +312,7 @@ test('LL-1 fail-closed lattice: failed reads and stale unknowns do not manufactu
   const staleUnknown = createEvidenceContactReceipt({
     session_id: SCOPE.sessionId, turn_id: SCOPE.turnId, tool_call_id: 'stale-unknown',
     toolCall: { provider: 'bash', name: 'bash', args: { command: 'curl https://svc/health' } },
-    result: { value: 'cstoregenie-app response', exit_code: 0, observed_at: '2026-07-24T02:00:00.000Z' },
+    result: { value: 'example-app response', exit_code: 0, observed_at: '2026-07-24T02:00:00.000Z' },
     now: new Date('2026-07-24T02:00:01.000Z'),
   });
   const staleUnknownReport = reportFor([staleUnknown]);

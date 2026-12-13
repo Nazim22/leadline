@@ -28,13 +28,13 @@ test('arbitrary Bash is NOT authoritative (unknown => null)', () => {
 
 test('a process-START command is not proof a service is healthy', () => {
   assert.equal(bash('node server.js &'), null);
-  assert.equal(bash('systemctl start fleet-hub'), null);
+  assert.equal(bash('systemctl start status-hub'), null);
 });
 
 test('a probe of a running service is runtime.health_probe', () => {
   assert.equal(bash('curl https://svc/health'), 'runtime.health_probe');
   assert.equal(bash('curl -sf http://localhost:8080/ready'), 'runtime.health_probe');
-  assert.equal(bash('systemctl is-active fleet-hub'), 'runtime.health_probe');
+  assert.equal(bash('systemctl is-active status-hub'), 'runtime.health_probe');
 });
 
 test('every accepted curl short-flag bundle treats f presence exactly', () => {
@@ -82,7 +82,7 @@ test('git read commands are repository.commit_state', () => {
 });
 
 test('only completeness-semantic graph tools are structural; gbrain recall is historical', () => {
-  assert.equal(deriveCapability({ provider: 'mcp__graphify-cstore__query_graph', name: 'query_graph', args: {} }), null);
+  assert.equal(deriveCapability({ provider: 'mcp__graphify-app__query_graph', name: 'query_graph', args: {} }), null);
   assert.equal(deriveCapability({ provider: 'mcp__code-review-graph__get_impact_radius_tool', name: 'get_impact_radius_tool', args: {} }), 'structural.complete_callers');
   assert.equal(deriveCapability({ provider: 'mcp__gbrain__query', name: 'query', args: {} }), 'historical.decision_recall');
   assert.equal(deriveCapability({ provider: 'mcp__gbrain__put_page', name: 'put_page', args: {} }), null);

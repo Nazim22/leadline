@@ -17,7 +17,7 @@ const obligation = {
   candidate_id: 'runtime-live:0',
   claim: 'is live and responding.',
   family: 'runtime',
-  entity: 'cstoregenie-app lambda',
+  entity: 'example-app lambda',
   confidence: 0.96,
   evidence: 'runtime probe',
 };
@@ -33,7 +33,7 @@ test('claim-support receipt captures authoritative fresh relevant evidence', () 
     obligation,
     authority,
     toolCall: { provider: 'cli-probe', name: 'curl', args: { url: 'https://example/health' } },
-    result: { value: { status: 'ok' }, observed_at: '2026-07-23T05:00:00.000Z', entity_matched: true, matched_terms: ['cstoregenie-app'] },
+    result: { value: { status: 'ok' }, observed_at: '2026-07-23T05:00:00.000Z', entity_matched: true, matched_terms: ['example-app'] },
     now: new Date('2026-07-23T05:01:00.000Z'),
   });
 

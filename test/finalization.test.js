@@ -11,7 +11,7 @@ const { createEvidenceContactReceipt } = require('../src/evidence');
 const policyPath = path.join(__dirname, '..', 'policy', 'authority.yaml');
 
 // A discriminative entity (generic tokens like 'api'/'lambda' never match the conservative matcher).
-const ENTITY = 'cstoregenie-app';
+const ENTITY = 'example-app';
 const obligation = {
   claim_id: 'claim-abc123', candidate_id: 'runtime-live:0', pattern_id: 'runtime-live', claim: 'is live.',
   family: 'runtime', entity: ENTITY, confidence: 0.95, evidence: 'runtime probe',
@@ -27,7 +27,7 @@ const TOOL_CALLS = {
   test: { provider: 'bash', name: 'bash', args: { command: 'npm test' } }, // runtime.test_run
   read: { provider: 'read', name: 'read', args: { file: 'src/x.js' } }, // repository.current_bytes
   gbrain: { provider: 'mcp__gbrain__query', name: 'query', args: { q: 'x' } }, // historical.decision_recall
-  graph: { provider: 'mcp__graphify-cstore__get_callers', name: 'get_callers', args: { symbol: 'x' } }, // structural.complete_callers
+  graph: { provider: 'mcp__graphify-app__get_callers', name: 'get_callers', args: { symbol: 'x' } }, // structural.complete_callers
 };
 
 function evidence({

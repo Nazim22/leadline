@@ -508,3 +508,24 @@ test('real CLI process installs and a generated Claude hook command fires', () =
   const response = JSON.parse(fired.stdout);
   assert.match(response.hookSpecificOutput.additionalContext, /family: structural/);
 });
+
+test('a crashing enforce-mode Stop hook blocks once, then yields when stop_hook_active is set', () => {
+  const target = project();
+  installClaudeCode({ projectDir: target, packageRoot: root, mode: 'enforce' });
+  fs.writeFileSync(path.join(target, '.leadline', 'config.yaml'), 'mode: bogus\n');
+  const cli = path.join(root, 'bin', 'leadline.js');
+  const run = (stopHookActive) => spawnSync(process.execPath, [cli, 'hook', 'Stop', '--project', target], {
+    input: JSON.stringify(event(target, 'Stop', { stop_hook_active: stopHookActive, last_assistant_message: 'done' })),
+    encoding: 'utf8',
+  });
+  const first = run(false);
+  assert.equal(first.status, 2, 'enforcement still fails closed on the first Stop');
+  const second = run(true);
+  assert.equal(second.status, 0, 'the continuation forced by the first block must be allowed to end');
+  assert.match(JSON.parse(second.stdout).systemMessage, /allowing completion/u);
+  const pre = spawnSync(process.execPath, [cli, 'hook', 'PreToolUse', '--project', target], {
+    input: JSON.stringify(event(target, 'PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: 'x' })),
+    encoding: 'utf8',
+  });
+  assert.equal(pre.status, 2, 'tool calls keep failing closed');
+});

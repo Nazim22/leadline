@@ -61,7 +61,7 @@ Receipt failed (unbound): PostToolUse must match an accepted PreToolUse call in 
 * **Receipts can’t be forged** — `PostToolUse` results bind to the accepted `PreToolUse` call by `tool_use_id` + canonical argument digest, consumed exactly once.
 * **Enforcement decisions are traced** — one JSONL line per decision; `leadline trace` renders the session story with counts: denials, corrections followed, abstentions, gaming attempts caught.
 
-Failure semantics are mode-aware: **enforcement fails closed** (a crashed hook can’t silently disable enforcement), **advisory fails open** (a dry run can never block you).
+Failure semantics are mode-aware: **enforcement fails closed** (a crashed hook can’t silently disable enforcement), **advisory fails open** (a dry run can never block you). One exception keeps the anti-lockup rule: a Stop hook that crashes blocks once, then lets the turn end when Claude Code reports `stop_hook_active`, so a broken config can't trap a session in a loop.
 
 ## The loop
 

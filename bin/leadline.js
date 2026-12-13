@@ -11,6 +11,8 @@ const {
 } = require('../src/claude-code');
 
 const root = path.join(__dirname, '..');
+// The parsed hook input, kept so the crash handler can apply the Stop loop guard.
+let lastHookInput = null;
 
 function takeOption(args, name, fallback = null) {
   const index = args.indexOf(name);
@@ -50,6 +52,11 @@ function installedHookMode(argv = process.argv.slice(2), cwd = process.cwd()) {
   } catch {
     return null;
   }
+}
+
+function stopLoopGuardApplies(argv, input) {
+  return argv[0] === 'hook' && positional(argv.slice(1), ['--project'])[0] === 'Stop'
+    && input?.hook_event_name === 'Stop' && input?.stop_hook_active === true;
 }
 
 function main(argv = process.argv.slice(2), io = {}) {
@@ -93,6 +100,7 @@ function main(argv = process.argv.slice(2), io = {}) {
     if (!event) { stderr.write('leadline hook requires an event\n'); return 2; }
     const projectDir = path.resolve(takeOption(args, '--project', process.env.CLAUDE_PROJECT_DIR || cwd));
     const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    lastHookInput = input;
     if (input.hook_event_name !== event) throw new TypeError(`hook event mismatch: argv=${event} input=${input.hook_event_name}`);
     stdout.write(`${JSON.stringify(handleClaudeHook(input, { projectDir, packageRoot: root }))}\n`);
     return 0;
@@ -116,7 +124,14 @@ if (require.main === module) {
     process.exitCode = main();
   } catch (error) {
     process.stderr.write(`leadline: ${error.message}\n`);
-    if (installedHookMode() === 'advisory') {
+    if (stopLoopGuardApplies(process.argv.slice(2), lastHookInput)) {
+      // Anti-lockup: exit 2 from a Stop hook forces Claude to keep going. A hook that
+      // crashes on every run (bad config, unreadable state) would then loop forever.
+      // Claude Code sets stop_hook_active once a Stop hook already forced a
+      // continuation, so the crash blocks at most once and then lets the turn end.
+      process.stdout.write(`${JSON.stringify({ systemMessage: `Leadline Stop hook failed (${error.message}); allowing completion to avoid a loop.` })}\n`);
+      process.exitCode = 0;
+    } else if (installedHookMode() === 'advisory') {
       process.stdout.write('{}\n');
       process.exitCode = 0;
     } else {
@@ -125,4 +140,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { main, takeOption, usage };
+module.exports = { main, stopLoopGuardApplies, takeOption, usage };

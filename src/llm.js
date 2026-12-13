@@ -1,8 +1,10 @@
 'use strict';
 
+const { normalizeBaseUrl, positiveIntegerFromEnv, requestJson } = require('./http-json');
+
 const DEFAULT_OLLAMA = process.env.LEADLINE_OLLAMA_URL || 'http://127.0.0.1:11434';
 const DEFAULT_MODEL = process.env.LEADLINE_LLM_MODEL || 'qwen36-nothink';
-const DEFAULT_TIMEOUT_MS = Number(process.env.LEADLINE_LLM_TIMEOUT_MS || 15_000);
+const DEFAULT_TIMEOUT_MS = positiveIntegerFromEnv('LEADLINE_LLM_TIMEOUT_MS', 15_000);
 
 function normalizeModelName(name) {
   return name.includes(':') ? name : `${name}:latest`;
@@ -17,26 +19,16 @@ function createChatClient({
   if (typeof fetchFn !== 'function') throw new TypeError('fetchFn must be a function');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1) throw new RangeError('timeoutMs must be a positive integer');
   if (typeof model !== 'string' || model.length === 0) throw new TypeError('model must be a non-empty string');
-  const endpoint = String(baseUrl).replace(/\/+$/u, '');
+  const endpoint = normalizeBaseUrl(baseUrl);
   const configuredModel = model;
 
-  async function request(url, options = {}) {
-    const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(new Error(`LLM request timed out after ${timeoutMs}ms`)),
-      timeoutMs,
-    );
-    try {
-      return await fetchFn(url, { ...options, signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
-    }
+  function request(url, options = {}) {
+    return requestJson(fetchFn, url, options, { timeoutMs, label: 'LLM request' });
   }
 
   async function getModelIdentity() {
-    const response = await request(`${endpoint}/api/tags`, { method: 'GET' });
+    const { response, data } = await request(`${endpoint}/api/tags`, { method: 'GET' });
     if (!response.ok) throw new Error(`chat model discovery failed: HTTP ${response.status}`);
-    const data = await response.json();
     if (!data || !Array.isArray(data.models)) throw new Error('chat model discovery returned invalid payload');
     const wanted = normalizeModelName(configuredModel);
     const found = data.models.find((candidate) => (
@@ -55,7 +47,7 @@ function createChatClient({
     if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
       throw new RangeError('temperature must be finite and between 0 and 2');
     }
-    const response = await request(`${endpoint}/api/chat`, {
+    const { response, data } = await request(`${endpoint}/api/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -70,7 +62,6 @@ function createChatClient({
       }),
     });
     if (!response.ok) throw new Error(`llm chat failed: HTTP ${response.status}`);
-    const data = await response.json();
     if (!data || !data.message || data.message.role !== 'assistant'
         || typeof data.message.content !== 'string' || data.message.content.length === 0) {
       throw new Error('llm chat returned invalid payload');

@@ -1,8 +1,10 @@
 'use strict';
 
+const { normalizeBaseUrl, positiveIntegerFromEnv, requestJson } = require('./http-json');
+
 const DEFAULT_OLLAMA = process.env.LEADLINE_OLLAMA_URL || 'http://127.0.0.1:11434';
 const DEFAULT_MODEL = process.env.LEADLINE_EMBED_MODEL || 'bge-m3';
-const DEFAULT_TIMEOUT_MS = Number(process.env.LEADLINE_EMBED_TIMEOUT_MS || 10_000);
+const DEFAULT_TIMEOUT_MS = positiveIntegerFromEnv('LEADLINE_EMBED_TIMEOUT_MS', 10_000);
 
 function validateVectors(vectors, expectedCount) {
   if (!Array.isArray(vectors) || vectors.length !== expectedCount) {
@@ -30,17 +32,11 @@ function createEmbedClient({
 } = {}) {
   if (typeof fetchFn !== 'function') throw new TypeError('fetchFn must be a function');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1) throw new RangeError('timeoutMs must be a positive integer');
-  const endpoint = String(baseUrl).replace(/\/+$/u, '');
+  const endpoint = normalizeBaseUrl(baseUrl);
   const configuredModel = String(model);
 
-  async function request(url, options = {}) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error(`embedding request timed out after ${timeoutMs}ms`)), timeoutMs);
-    try {
-      return await fetchFn(url, { ...options, signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
-    }
+  function request(url, options = {}) {
+    return requestJson(fetchFn, url, options, { timeoutMs, label: 'embedding request' });
   }
 
   async function embed(inputs) {
@@ -48,20 +44,18 @@ function createEmbedClient({
     if (values.length === 0 || !values.every((value) => typeof value === 'string' && value.length > 0)) {
       throw new TypeError('embed inputs must be one or more non-empty strings');
     }
-    const response = await request(`${endpoint}/api/embed`, {
+    const { response, data } = await request(`${endpoint}/api/embed`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model: configuredModel, input: values }),
     });
     if (!response.ok) throw new Error(`embed failed: HTTP ${response.status}`);
-    const data = await response.json();
-    return validateVectors(data.embeddings, values.length);
+    return validateVectors(data?.embeddings, values.length);
   }
 
   async function getModelIdentity() {
-    const response = await request(`${endpoint}/api/tags`, { method: 'GET' });
+    const { response, data } = await request(`${endpoint}/api/tags`, { method: 'GET' });
     if (!response.ok) throw new Error(`model discovery failed: HTTP ${response.status}`);
-    const data = await response.json();
     if (!data || !Array.isArray(data.models)) throw new Error('model discovery returned invalid payload');
     const wanted = normalizeModelName(configuredModel);
     const found = data.models.find((candidate) => normalizeModelName(String(candidate.name || candidate.model || '')) === wanted);

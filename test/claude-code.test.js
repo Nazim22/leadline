@@ -508,3 +508,22 @@ test('real CLI process installs and a generated Claude hook command fires', () =
   const response = JSON.parse(fired.stdout);
   assert.match(response.hookSpecificOutput.additionalContext, /family: structural/);
 });
+
+test('hooks accept the absolute access-map path that Claude Code Read actually sends', () => {
+  const target = project();
+  installClaudeCode({ projectDir: target, packageRoot: root, mode: 'enforce' });
+  fs.writeFileSync(path.join(target, '.leadline', 'access-map.md'), 'production requires approval\n');
+  handleClaudeHook(event(target, 'UserPromptSubmit', { prompt: 'Deploy the service' }), { projectDir: target, packageRoot: root });
+  const deploy = event(target, 'PreToolUse', {
+    tool_name: 'Bash', tool_input: { command: 'terraform apply' }, tool_use_id: 'deploy-abs',
+  });
+  assert.equal(handleClaudeHook(deploy, { projectDir: target, packageRoot: root }).hookSpecificOutput.permissionDecision, 'deny');
+  const readInput = { file_path: path.join(target, '.leadline', 'access-map.md') };
+  handleClaudeHook(event(target, 'PreToolUse', {
+    tool_name: 'Read', tool_input: readInput, tool_use_id: 'read-abs',
+  }), { projectDir: target, packageRoot: root });
+  handleClaudeHook(event(target, 'PostToolUse', {
+    tool_name: 'Read', tool_input: readInput, tool_use_id: 'read-abs', tool_response: 'production requires approval',
+  }), { projectDir: target, packageRoot: root });
+  assert.deepEqual(handleClaudeHook({ ...deploy, tool_use_id: 'deploy-abs-2' }, { projectDir: target, packageRoot: root }), {});
+});

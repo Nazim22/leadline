@@ -99,7 +99,7 @@ function loadRuntime(projectDir, packageRoot) {
     schemaPath: path.join(packageRoot, 'schema', 'policy-pack.schema.json'),
   });
   return createContractEngine({
-    planner, packs, mode: loadMode(projectDir),
+    planner, packs, mode: loadMode(projectDir), projectDir,
     routeAvailable: (route) => correctionRouteAvailable(projectDir, route),
   });
 }

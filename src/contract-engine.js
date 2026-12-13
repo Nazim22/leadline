@@ -166,7 +166,13 @@ function familyFor(toolCall) {
   return deriveCapability(toolCall)?.split('.')[0] || 'unknown';
 }
 
-function routeMatches(route, toolCall) {
+// A `Read <path>` route matches only exact spellings of the configured path: the
+// literal relative path, or, when the engine knows the project directory, that path
+// joined onto the project root. Claude Code's Read tool requires an absolute
+// file_path, so without the second spelling the corrective route could never be
+// followed. No other normalisation happens: `..` aliases, suffixes and backslash
+// spellings are still rejected as impostors.
+function routeMatches(route, toolCall, projectDir = null) {
   const configured = String(route);
   const expected = configured.toLocaleLowerCase();
   const provider = String(toolCall?.provider || '').toLocaleLowerCase();
@@ -174,7 +180,10 @@ function routeMatches(route, toolCall) {
   if (expected.startsWith('read ')) {
     const wanted = configured.slice(5).trim();
     const candidate = toolCall?.args?.file_path ?? toolCall?.args?.path;
-    return provider === 'read' && typeof candidate === 'string' && candidate === wanted;
+    if (provider !== 'read' || typeof candidate !== 'string') return false;
+    if (candidate === wanted) return true;
+    return typeof projectDir === 'string' && projectDir.length > 0 && !path.isAbsolute(wanted)
+      && candidate === path.join(projectDir, wanted);
   }
   return provider === expected || name === expected || provider.endsWith(`__${expected}`);
 }
@@ -281,13 +290,17 @@ function negotiateAdapterMode(capabilities = {}) {
 }
 
 function createContractEngine({
-  planner, packs, mode = 'enforce', now = () => new Date(), routeAvailable = () => true,
+  planner, packs, mode = 'enforce', now = () => new Date(), routeAvailable = () => true, projectDir = null,
 } = {}) {
   if (!planner || typeof planner.plan !== 'function') throw new TypeError('planner is required');
   if (!Array.isArray(packs)) throw new TypeError('packs must be an array');
   if (!['enforce', 'advisory'].includes(mode)) throw new TypeError('mode must be enforce or advisory');
   if (typeof routeAvailable !== 'function') throw new TypeError('routeAvailable must be a function');
+  if (projectDir !== null && (typeof projectDir !== 'string' || !path.isAbsolute(projectDir))) {
+    throw new TypeError('projectDir must be an absolute path when provided');
+  }
   const rules = packs.flatMap((pack) => pack.rules);
+  const matchesRoute = (route, toolCall) => routeMatches(route, toolCall, projectDir);
 
   function begin(prompt, { sessionId, turnId } = {}) {
     if (!nonemptyString(sessionId) || !nonemptyString(turnId)) throw new TypeError('sessionId and turnId are required');
@@ -423,14 +436,14 @@ function createContractEngine({
     const step = currentStep(state);
     if (!step) return emitDecision({ verdict: 'ALLOW' });
     const preferredRule = rules.find((candidate) => ruleMatchesStep(candidate, step));
-    const actualFamily = preferredRule && routeMatches(preferredRule.preferred_route, toolCall)
+    const actualFamily = preferredRule && matchesRoute(preferredRule.preferred_route, toolCall)
       ? preferredRule.required_family
       : familyFor(toolCall);
     const rule = rules.find((candidate) => ruleMatchesStep(candidate, step)
       && (candidate.trigger.attempted_families || []).includes(actualFamily)
       && (!candidate.trigger.tool_names?.length
         || candidate.trigger.tool_names.some((name) => name.toLocaleLowerCase() === attempted.toLocaleLowerCase())));
-    if (rule && !routeMatches(rule.preferred_route, toolCall)) {
+    if (rule && !matchesRoute(rule.preferred_route, toolCall)) {
       const details = {
         kind: 'step', id: step.step_id, obligation: step.evidence_target.question,
         family: step.need, attempted, correctedRoute: rule.preferred_route,
@@ -474,7 +487,7 @@ function createContractEngine({
         }),
       });
     }
-    if (pending && routeMatches(pending.preferred_route, toolCall)) {
+    if (pending && matchesRoute(pending.preferred_route, toolCall)) {
       if (hasSubstantiveResult(result?.value, toolCall) && !result?.is_error && result?.error == null) {
         clearCorrectionBudget(state, {
           kind: 'rule', id: pending.id, retirementKey: pendingObligationKey || pending.id,
@@ -515,7 +528,7 @@ function createContractEngine({
     const step = currentStep(state);
     if (!step) return emitDecision({ verdict: 'ALLOW' });
     const rule = rules.find((candidate) => ruleMatchesStep(candidate, step));
-    const actualFamily = rule && routeMatches(rule.preferred_route, toolCall)
+    const actualFamily = rule && matchesRoute(rule.preferred_route, toolCall)
       ? rule.required_family
       : familyFor(toolCall);
     if (actualFamily !== step.need) {
@@ -572,7 +585,7 @@ function createContractEngine({
       });
     }
     state.satisfied_step_ids.push(step.step_id);
-    const correctionFollowed = state.last_denial && routeMatches(state.last_denial.corrected_route, toolCall);
+    const correctionFollowed = state.last_denial && matchesRoute(state.last_denial.corrected_route, toolCall);
     state.last_denial = null;
     return emitDecision({
       verdict: 'ALLOW',

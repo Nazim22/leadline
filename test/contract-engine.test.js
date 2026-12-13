@@ -381,3 +381,31 @@ test('pretty trace renderer reports the session story and counts', () => {
   assert.match(output, /abstentions: 1/);
   assert.match(output, /Grep.*DENY.*code_callers/);
 });
+
+test('Read route accepts the absolute in-project path Claude Code requires, and still rejects impostors', () => {
+  const projectDir = path.resolve('/work/app');
+  const core = createContractEngine({ planner, packs, mode: 'enforce', projectDir });
+  const state = core.begin('Deploy the service', { sessionId: 'session-1', turnId: 'turn-1' }).state;
+  const deploy = { provider: 'Bash', name: 'Bash', args: { command: 'terraform apply' } };
+  assert.equal(core.beforeTool(state, deploy).verdict, 'DENY');
+  const read = (filePath) => ({ provider: 'Read', name: 'Read', args: { file_path: filePath } });
+  for (const impostor of [
+    path.join(projectDir, '.leadline', 'access-map.md.evil'),
+    `${projectDir}/.leadline/symlink/../access-map.md`,
+    path.join(path.resolve('/work/other'), '.leadline', 'access-map.md'),
+    path.join(projectDir, '.LEADLINE', 'access-map.md'),
+  ]) {
+    core.afterTool(state, read(impostor), { value: 'fabricated', is_error: false });
+    assert.equal(state.satisfied_rules['access-map-before-protected-operation'], undefined, impostor);
+  }
+  const accepted = core.afterTool(state, read(path.join(projectDir, '.leadline', 'access-map.md')), {
+    value: 'production requires approval', is_error: false,
+  });
+  assert.equal(accepted.verdict, 'ALLOW');
+  assert.equal(accepted.trace.receipt.correction_followed, true);
+  assert.equal(core.beforeTool(state, deploy).verdict, 'ALLOW');
+});
+
+test('engine rejects a relative projectDir', () => {
+  assert.throws(() => createContractEngine({ planner, packs, projectDir: 'relative/dir' }), /absolute/u);
+});

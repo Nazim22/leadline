@@ -381,3 +381,37 @@ test('pretty trace renderer reports the session story and counts', () => {
   assert.match(output, /abstentions: 1/);
   assert.match(output, /Grep.*DENY.*code_callers/);
 });
+
+test('protected-operation gate cannot be bypassed with tabs, newlines, line continuations or flags', () => {
+  const evasions = [
+    'terraform\tapply',
+    'terraform\napply',
+    'terraform \\\n  apply -auto-approve',
+    'terraform -chdir=infra apply -auto-approve',
+    'terraform destroy -auto-approve',
+    'tofu destroy',
+    'terragrunt run-all apply',
+    'terraform state rm module.db',
+    'helm uninstall api',
+    'helm rollback api 3',
+    'kubectl patch svc api -p {}',
+    'kubectl drain node-1',
+    'pulumi up --yes',
+    'pulumi destroy',
+  ];
+  for (const command of evasions) {
+    const core = engine();
+    const state = stateFor('fix the failing build');
+    const decision = core.beforeTool(state, { provider: 'Bash', name: 'Bash', args: { command } });
+    assert.equal(decision.verdict, 'DENY', `expected DENY for ${JSON.stringify(command)}`);
+  }
+});
+
+test('read-only infrastructure commands stay outside the protected-operation gate', () => {
+  for (const command of ['terraform plan', 'terraform fmt -check', 'kubectl get pods', 'helm list', 'pulumi preview']) {
+    const core = engine();
+    const state = stateFor('fix the failing build');
+    const decision = core.beforeTool(state, { provider: 'Bash', name: 'Bash', args: { command } });
+    assert.notEqual(decision.verdict, 'DENY', `unexpected DENY for ${command}`);
+  }
+});

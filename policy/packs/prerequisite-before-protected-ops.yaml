@@ -1,6 +1,6 @@
 schema_version: "1.0"
 id: prerequisite-before-protected-ops
-version: "1.0.0"
+version: "1.1.0"
 description: Require a real prerequisite read before protected infrastructure or deployment operations.
 required_capabilities: [intercept_tool_call, deny_tool_call, request_human_approval, inspect_tool_result, block_completion]
 rules:
@@ -9,7 +9,12 @@ rules:
       tool_names: [Bash]
       input_patterns:
         - "(?:terraform|tofu)\\s+apply"
+        - "\\b(?:terraform|tofu|terragrunt)\\b.*\\b(?:apply|destroy|import|taint|untaint|force-unlock)\\b"
+        - "\\b(?:terraform|tofu|terragrunt)\\b.*\\bstate\\s+(?:rm|mv|push|replace-provider)\\b"
         - "\\b(?:kubectl|helm)\\b.*\\b(?:apply|delete|upgrade|install)\\b"
+        - "\\bkubectl\\b.*\\b(?:create|replace|patch|edit|scale|drain|cordon|rollout|set)\\b"
+        - "\\bhelm\\b.*\\b(?:uninstall|rollback)\\b"
+        - "\\bpulumi\\b.*\\b(?:up|destroy|import|refresh)\\b"
         - "\\b(?:deploy|release|promote)\\b"
         - "\\b(?:ssh|scp|rsync)\\b.*\\b(?:prod|production)\\b"
     required_family: repository

@@ -179,11 +179,36 @@ function routeMatches(route, toolCall) {
   return provider === expected || name === expected || provider.endsWith(`__${expected}`);
 }
 
+// Every spelling of the tool input that a trigger pattern is tested against. The JSON
+// text alone is not enough: JSON escapes tabs and newlines to the two-character
+// sequences `\t` and `\n`, so `\s+` never matches them and a protected command
+// written as `terraform<TAB>apply` or with a shell line continuation slipped past
+// every pattern. Each raw string value, and a copy with line continuations removed
+// and whitespace collapsed, is tested too. Matching more spellings can only add
+// matches, so packs written against the JSON text keep working.
+function operationTexts(toolCall) {
+  const texts = [inputText(toolCall)];
+  const strings = [];
+  (function collect(value) {
+    if (typeof value === 'string') strings.push(value);
+    else if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === 'object') Object.values(value).forEach(collect);
+  }(toolCall?.args));
+  for (const value of strings) {
+    texts.push(value);
+    texts.push(value.replace(/\\\r?\n/gu, ' ').replace(/\s+/gu, ' '));
+  }
+  return texts;
+}
+
 function ruleMatchesOperation(rule, toolCall) {
   const trigger = rule.trigger;
   if (!trigger.tool_names?.some((name) => name.toLocaleLowerCase() === toolIdentity(toolCall).toLocaleLowerCase())) return false;
-  const text = inputText(toolCall);
-  return (trigger.input_patterns || []).some((expression) => new RegExp(expression, 'iu').test(text));
+  const texts = operationTexts(toolCall);
+  return (trigger.input_patterns || []).some((expression) => {
+    const pattern = new RegExp(expression, 'iu');
+    return texts.some((text) => pattern.test(text));
+  });
 }
 
 function ruleMatchesStep(rule, step) {

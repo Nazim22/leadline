@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-0E8FA6?style=flat-square" alt="MIT license" />
-  <img src="https://img.shields.io/badge/tests-218%2F218-4FB477?style=flat-square" alt="218/218 tests passing" />
+  <a href="https://github.com/Nazim22/leadline/actions/workflows/ci.yml"><img src="https://github.com/Nazim22/leadline/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/claude--code-hooks-B98A34?style=flat-square" alt="Claude Code hooks" />
   <img src="https://img.shields.io/badge/PRs-bring_your_burn_history-0E8FA6?style=flat-square" alt="PRs welcome" />
 </p>

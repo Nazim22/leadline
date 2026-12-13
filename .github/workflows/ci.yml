@@ -1,7 +1,6 @@
 # Leadline CI — makes the local test gate automatic on every PR.
 #
-# CONTRIBUTING.md states: "There is no hidden CI magic yet: the suite you run
-# locally is the gate." This workflow runs that exact same gate on GitHub's
+# This workflow runs the exact local gate (npm test, npm run bench) on GitHub's
 # Linux runner so every push/PR proves the suite is green before review.
 #
 # Two constraints this file has to respect:
@@ -13,6 +12,12 @@
 #      resolves to one commit with no other refs, so `git rev-parse 8488cb3^{tree}`
 #      fails and 7 provenance tests fail with "unknown revision". Do not
 #      "optimise" this back to a shallow clone.
+#
+#      NOTE: this public repository was re-created with fresh history, and
+#      8488cb3 is not part of it. Those 7 tests therefore report SKIP here
+#      ("requires historical commit ..."), so a green run does NOT re-verify
+#      the sealed exam runtime. Keep fetch-depth: 0 so they run again if the
+#      sealed commit is ever published to this repository.
 #
 #   2. The corpus labeling harness (scripts/label-corpus.js) hard-requires Linux
 #      (/proc/self/fd + O_NOFOLLOW), so the matrix stays on ubuntu-latest. The
